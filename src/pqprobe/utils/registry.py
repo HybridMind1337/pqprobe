@@ -21,6 +21,7 @@ __all__ = [
     "classify_public_key",
     "classify_signature_oid",
     "classify_ssh_kex",
+    "classify_ssh_mac",
     "classify_tls_group",
     "classify_tls_group_name",
     "lookup_oid_name",
@@ -72,17 +73,36 @@ def classify_ssh_kex(name: str) -> AlgorithmMeta:
     return AlgorithmMeta(name.strip(), "unknown", "key-agree", QuantumStatus.UNKNOWN)
 
 
+def classify_ssh_mac(name: str) -> AlgorithmMeta:
+    low = name.strip().lower()
+    if low == "none" or any(bad in low for bad in ("md5", "sha1", "sha-1", "umac-64", "ripemd")):
+        fam = "UMAC" if "umac" in low else "HMAC"
+        return AlgorithmMeta(name.strip(), fam, "mac", QuantumStatus.BROKEN, notes="Weak or legacy SSH MAC.")
+    if "sha2-512" in low or "sha512" in low:
+        return AlgorithmMeta(name.strip(), "HMAC", "mac", QuantumStatus.SAFE, nist_level=5)
+    if "sha2-256" in low or "sha256" in low:
+        return AlgorithmMeta(name.strip(), "HMAC", "mac", QuantumStatus.SAFE, nist_level=3)
+    if "umac-128" in low:
+        return AlgorithmMeta(name.strip(), "UMAC", "mac", QuantumStatus.TRANSITIONAL, nist_level=1)
+    return AlgorithmMeta(name.strip(), "HMAC", "mac", QuantumStatus.UNKNOWN)
+
+
 def classify_cipher(name: str) -> AlgorithmMeta:
     low = name.strip().lower()
-    if any(bad in low for bad in ("rc4", "3des", "des-cbc", "null", "export", "arcfour", "blowfish")):
-        return AlgorithmMeta(name.strip(), "Legacy-Symmetric", "ae", QuantumStatus.BROKEN, notes="Broken classical cipher.")
+    if any(bad in low for bad in ("rc4", "arcfour")):
+        return AlgorithmMeta(name.strip(), "Legacy-Symmetric", "stream-cipher", QuantumStatus.BROKEN, notes="Broken classical cipher.")
+    if any(bad in low for bad in ("3des", "des-cbc", "null", "export", "blowfish")):
+        return AlgorithmMeta(name.strip(), "Legacy-Symmetric", "block-cipher", QuantumStatus.BROKEN, notes="Broken classical cipher.")
     if "cbc" in low and ("sha" in low and "sha256" not in low and "sha384" not in low):
         return AlgorithmMeta(name.strip(), "AES-CBC", "block-cipher", QuantumStatus.BROKEN, notes="Legacy CBC + SHA-1 suite.")
+    is_aead = any(tok in low for tok in ("gcm", "ccm", "poly1305"))
     if "aes_256" in low or "aes-256" in low or "aes256" in low or "chacha20" in low:
         fam = "ChaCha20" if "chacha20" in low else "AES"
-        return AlgorithmMeta(name.strip(), fam, "ae", QuantumStatus.SAFE, nist_level=5)
+        prim = "ae" if is_aead else "block-cipher"
+        return AlgorithmMeta(name.strip(), fam, prim, QuantumStatus.SAFE, nist_level=5)
     if "aes_128" in low or "aes-128" in low or "aes128" in low or "camellia_128" in low:
-        return AlgorithmMeta(name.strip(), "AES", "ae", QuantumStatus.TRANSITIONAL, nist_level=1)
+        prim = "ae" if is_aead else "block-cipher"
+        return AlgorithmMeta(name.strip(), "AES", prim, QuantumStatus.TRANSITIONAL, nist_level=1)
     return AlgorithmMeta(name.strip(), "Symmetric", "block-cipher", QuantumStatus.UNKNOWN)
 
 

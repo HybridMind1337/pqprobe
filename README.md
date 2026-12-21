@@ -16,32 +16,35 @@ Auditing a Linux estate for PQC support normally means combining `openssl s_clie
 
 `pqprobe` builds and sends a raw TLS 1.3 `ClientHello` over TCP directly, so results do not depend on the host's local OpenSSL build. That lets an older Ubuntu 22.04 or Debian 12 box accurately test whether remote endpoints negotiate `X25519MLKEM768` (`0x11ec`), `SecP256r1MLKEM768` (`0x11eb`), `SecP384r1MLKEM1024` (`0x11ed`), pure ML-KEM groups, or legacy Kyber drafts (`0x6399`).
 
-If a peer negotiates a classical group first, `pqprobe` sends a PQC-only `HelloRetryRequest` probe to detect non-default PQC groups. If a load balancer or middlebox drops multi-segment PQC `ClientHello` frames, it falls back to a compact classical `ClientHello` and marks the peer as PQC-intolerant in metadata. Pass `--all-groups` to probe every PQC group individually.
+If a peer negotiates a classical group first, `pqprobe` sends a PQC-only `HelloRetryRequest` probe to detect non-default PQC groups. If a load balancer or middlebox drops multi-segment PQC `ClientHello` frames, it falls back to a compact classical `ClientHello` and marks the peer as PQC-intolerant in metadata. Pass `--all-groups` to probe every PQC group individually, or `--starttls smtp|imap|pop3|postgres` for mail and PostgreSQL endpoints.
 
 Peer X.509 certificates are decoded with a pure-Python ASN.1 DER parser to inspect the public key algorithm, exact RSA modulus bit length, EC curve, signature hash OID, and expiration date.
 
 ### Live SSH probing (`pqprobe ssh`)
 
-Connects over TCP, exchanges RFC 4253 identification banners, and parses the server's `SSH_MSG_KEXINIT` packet directly. Checks for `mlkem768x25519-sha256` and `sntrup761x25519-sha512@openssh.com`, flags SHA-1 and Oakley group-1 KEX algorithms, legacy `ssh-rsa` / `ssh-dss` host keys, and non-256-bit or broken ciphers.
+Connects over TCP, exchanges RFC 4253 identification banners, and parses the server's `SSH_MSG_KEXINIT` packet directly. Checks for `mlkem768x25519-sha256` and `sntrup761x25519-sha512@openssh.com`, flags SHA-1 and Oakley group-1 KEX algorithms, legacy `ssh-rsa` / `ssh-dss` host keys, non-256-bit or broken ciphers, and weak MACs (`hmac-md5`, `hmac-sha1`, `umac-64`).
 
 ### Local Linux host audit (`pqprobe host`)
 
 Audits on-disk configuration and service certificates under `/` (or an offline mounted filesystem via `--root /mnt/rootfs`):
 
-- OpenSSH: `/etc/ssh/sshd_config`, `/etc/ssh/sshd_config.d/*.conf`, `/etc/ssh/ssh_host_*.pub`, and host private key file permissions.
-- Web servers and TLS: Nginx (`ssl_protocols`, `ssl_ecdh_curve`), Apache (`SSLProtocol`), HAProxy (`ssl-default-bind-curves`), local service certificates in `/etc/letsencrypt/live`, `/etc/nginx/ssl`, `/etc/ssl/localcerts`, `/etc/pki/tls/certs`, plus local `openssl list -kem-algorithms` when scanning `/`.
-- VPN tunnels: WireGuard peers missing a 256-bit `PresharedKey` (Noise_IKpsk2 post-quantum protection), and OpenVPN configurations missing `tls-crypt` / `tls-crypt-v2` or permitting weak ciphers.
+- OpenSSH: `/etc/ssh/sshd_config`, `/etc/ssh/sshd_config.d/*.conf` (`KexAlgorithms`, `Ciphers`, `MACs`), `/etc/ssh/ssh_host_*.pub`, and host private key file permissions.
+- Web and mail TLS: Nginx (`ssl_protocols`, `ssl_ecdh_curve`), Apache (`SSLProtocol`), HAProxy (`ssl-default-bind-curves`), Postfix (`smtpd_tls_protocols`, `tls_eecdh_auto_curves`), Dovecot (`ssl_min_protocol`, `ssl_curve_list`), local service certificates in `/etc/letsencrypt/live`, `/etc/nginx/ssl`, `/etc/ssl/localcerts`, `/etc/pki/tls/certs`.
+- System defaults: `/etc/ssl/openssl.cnf`, `/etc/pki/tls/openssl.cnf` (`MinProtocol`, `Groups`), `/etc/crypto-policies/config` (RHEL/Fedora/Rocky), plus local `openssl list -kem-algorithms` when scanning `/`.
+- VPN tunnels: WireGuard peers missing a 256-bit `PresharedKey` (Noise_IKpsk2), OpenVPN configurations missing `tls-crypt` / `tls-crypt-v2`, and IPsec (strongSwan/Libreswan) configs checked for RFC 8784 PPK / RFC 9370 ML-KEM and weak DH groups.
 
 ### Linux auto-discovery (`pqprobe discover`)
 
 Reads `/proc/net/tcp`, `/proc/net/tcp6`, Nginx `server_name` blocks, and SSH configuration files to find listening TLS and SSH endpoints automatically. Pass `--scan` to audit the host and all discovered endpoints in one pass.
 
-### Reporting, compliance, and drift tracking
+### Reporting, CBOM merging, compliance, and drift tracking
 
-- Output formats: `terminal`, `json`, `cbom` (CycloneDX 1.6), `sarif` (SARIF 2.1.0 for GitHub Code Scanning), `markdown`, and `pdf` (pure-Python vector PDF 1.4).
+- Output formats: `terminal`, `json`, `cbom` (CycloneDX 1.6 with stable `bom-ref`s, `algorithmProperties` including `curve`/`parameterSetIdentifier`/`mode`, `evidence.occurrences`, and `dependencies`), `sarif` (SARIF 2.1.0 for GitHub Code Scanning), `markdown`, and `pdf` (pure-Python vector PDF 1.4).
+- CBOM merging (`pqprobe merge host.cbom.json code.cbom.json -o merged.cbom.json`): combines CycloneDX 1.6 CBOMs across hosts or external code-level scanners, deduplicating algorithms, merging `evidence.occurrences`, and rewriting `bom-ref` links.
 - Compliance mapping (`--compliance`, also included in JSON, Markdown, and PDF): maps findings to NIST IR 8547 (2030/2035 deadlines), NSA CNSA 2.0, and EU NIS2 / DORA.
 - Safe hardening script (`--fix-script harden-pqc.sh`): writes an idempotent bash script with `--dry-run`, backups in `/var/backups/pqprobe-*`, and `sshd -t` / `nginx -t` validation before reloading services.
 - Baseline comparison (`pqprobe diff base.json current.json`): tracks score changes, resolved findings, and regressions (`--fail-on-regression`).
+- Pipe and subnet targets: read targets from `stdin` via `-i -` or pass IPv4/IPv6 CIDR subnets (up to 1024 hosts per CIDR, e.g. `10.0.0.0/24`).
 
 ## Installation
 
@@ -106,10 +109,13 @@ Discover local services on a Linux server and audit them with compliance output:
 pqprobe discover --scan --compliance --remediate
 ```
 
-Scan a target list in CI and export SARIF for GitHub Security:
+Scan a target list from `stdin`, probe STARTTLS mail servers, or merge CBOMs:
 
 ```bash
-pqprobe tls -i domains.txt --workers 16 --format sarif --output results.sarif --fail-on high
+cat domains.txt | pqprobe tls -i - --workers 16 --format sarif --output results.sarif --fail-on high
+pqprobe tls mail.example.com --starttls smtp
+pqprobe ssh 10.0.0.0/24 --workers 16
+pqprobe merge host-cbom.json code-cbom.json -o merged-cbom.json
 ```
 
 Compare two JSON scans to verify migration progress:

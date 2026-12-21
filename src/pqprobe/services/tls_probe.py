@@ -9,6 +9,7 @@ from pqprobe.services.scoring import evaluate_certificate, finalize_target_resul
 from pqprobe.utils.asn1 import ASN1Error, ParsedCertificate, parse_certificate_der
 from pqprobe.utils.binary import DecodeError
 from pqprobe.utils.network import TargetEndpoint, open_tcp, recv_exact
+from pqprobe.utils.starttls import negotiate_starttls
 from pqprobe.utils.registry import (
     PQC_TLS_GROUP_IDS,
     TLS_CIPHER_SUITES,
@@ -36,8 +37,11 @@ def _send_and_read_server_hello(
     port: int,
     client_hello: bytes,
     timeout: float,
+    starttls: str | None = None,
 ) -> ServerHelloInfo | None:
     with open_tcp(host, port, timeout) as sock:
+        if starttls:
+            negotiate_starttls(sock, starttls)
         sock.sendall(client_hello)
         header = recv_exact(sock, 5, max_length=5)
         content_type = header[0]
@@ -48,16 +52,23 @@ def _send_and_read_server_hello(
     return parse_handshake_record(content_type, payload)
 
 
-def _fetch_peer_certificate(host: str, port: int, timeout: float) -> ParsedCertificate | None:
+def _fetch_peer_certificate(
+    host: str,
+    port: int,
+    timeout: float,
+    starttls: str | None = None,
+) -> ParsedCertificate | None:
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     server_hostname = None if is_ip_literal(host) else host
     try:
         with open_tcp(host, port, timeout) as raw_sock:
+            if starttls:
+                negotiate_starttls(raw_sock, starttls)
             with ctx.wrap_socket(raw_sock, server_hostname=server_hostname) as tls_sock:
                 der = tls_sock.getpeercert(binary_form=True)
-    except (OSError, ssl.SSLError):
+    except (OSError, ssl.SSLError, EOFError, DecodeError, ValueError):
         return None
     if not der:
         return None
@@ -67,7 +78,12 @@ def _fetch_peer_certificate(host: str, port: int, timeout: float) -> ParsedCerti
         return None
 
 
-def _probe_all_pqc_groups(host: str, port: int, timeout: float) -> list[int]:
+def _probe_all_pqc_groups(
+    host: str,
+    port: int,
+    timeout: float,
+    starttls: str | None = None,
+) -> list[int]:
     """Probe each standardized and draft PQC group individually via TLS 1.3 HRR."""
     supported: list[int] = []
     per_probe_timeout = min(timeout, 3.0)
@@ -79,7 +95,7 @@ def _probe_all_pqc_groups(host: str, port: int, timeout: float) -> list[int]:
                 key_shares=(),
                 tls_versions=(0x0304,),
             )
-            sh = _send_and_read_server_hello(host, port, hello, per_probe_timeout)
+            sh = _send_and_read_server_hello(host, port, hello, per_probe_timeout, starttls=starttls)
             if sh is not None and sh.selected_group == gid:
                 supported.append(gid)
         except (OSError, EOFError, DecodeError, ValueError):
@@ -91,6 +107,7 @@ def probe_tls(
     endpoint: TargetEndpoint,
     timeout: float = 5.0,
     all_groups: bool = False,
+    starttls: str | None = None,
 ) -> TargetResult:
     result = TargetResult(target=endpoint.label, target_type=TargetType.TLS)
     combined_groups = PQC_TLS_GROUP_IDS + (0x001D, 0x0017, 0x0018, 0x0019)
@@ -108,7 +125,13 @@ def probe_tls(
                 (0x001D, VALID_X25519_SHARE),
             ),
         )
-        sh = _send_and_read_server_hello(endpoint.host, endpoint.port, primary_hello, timeout)
+        sh = _send_and_read_server_hello(
+            endpoint.host,
+            endpoint.port,
+            primary_hello,
+            timeout,
+            starttls=starttls,
+        )
     except (EOFError, ConnectionResetError, TimeoutError, DecodeError) as exc:
         # Some middleboxes/load balancers drop multi-segment PQC ClientHellos instead of sending a TLS alert.
         primary_err = exc
@@ -126,7 +149,13 @@ def probe_tls(
                 groups=(0x001D, 0x0017, 0x0018),
                 key_shares=((0x001D, VALID_X25519_SHARE),),
             )
-            sh = _send_and_read_server_hello(endpoint.host, endpoint.port, fallback_hello, timeout)
+            sh = _send_and_read_server_hello(
+                endpoint.host,
+                endpoint.port,
+                fallback_hello,
+                timeout,
+                starttls=starttls,
+            )
         except (OSError, EOFError, DecodeError, ValueError) as exc:
             err_msg = primary_err or exc
             result.error = f"TLS probe failed: {err_msg}"
@@ -153,7 +182,13 @@ def probe_tls(
                 key_shares=(),
                 tls_versions=(0x0304,),
             )
-            hrr = _send_and_read_server_hello(endpoint.host, endpoint.port, pqc_only, timeout)
+            hrr = _send_and_read_server_hello(
+                endpoint.host,
+                endpoint.port,
+                pqc_only,
+                timeout,
+                starttls=starttls,
+            )
             if hrr and hrr.selected_group in PQC_TLS_GROUP_IDS:
                 pqc_hrr_group = hrr.selected_group
         except (OSError, EOFError, DecodeError, ValueError):
@@ -161,16 +196,18 @@ def probe_tls(
 
     supported_pqc: list[int] = []
     if all_groups and not pqc_intolerant and sh.tls_version == 0x0304:
-        supported_pqc = _probe_all_pqc_groups(endpoint.host, endpoint.port, timeout)
+        supported_pqc = _probe_all_pqc_groups(endpoint.host, endpoint.port, timeout, starttls=starttls)
         if pqc_hrr_group is None and supported_pqc and (
             sh.selected_group is None or sh.selected_group not in PQC_TLS_GROUP_IDS
         ):
             pqc_hrr_group = supported_pqc[0]
 
-    cert = _fetch_peer_certificate(endpoint.host, endpoint.port, timeout)
+    cert = _fetch_peer_certificate(endpoint.host, endpoint.port, timeout, starttls=starttls)
     res = _build_tls_result(result, sh, pqc_hrr_group, cert, supported_pqc=supported_pqc)
     if pqc_intolerant:
         res.metadata["pqc_clienthello_intolerant"] = True
+    if starttls:
+        res.metadata["starttls"] = starttls
     return res
 
 

@@ -91,6 +91,8 @@ def _audit_nginx(root: Path) -> tuple[list[CryptoAsset], list[Finding], bool, in
                             family=meta.family,
                             primitive=meta.primitive,
                             nist_level=meta.nist_level,
+                            oid=meta.oid,
+                            standard=meta.standard,
                         )
                     )
                     if meta.status == QuantumStatus.SAFE:
@@ -188,6 +190,8 @@ def _audit_apache_and_haproxy(root: Path) -> tuple[list[CryptoAsset], list[Findi
                             family=meta.family,
                             primitive=meta.primitive,
                             nist_level=meta.nist_level,
+                            oid=meta.oid,
+                            standard=meta.standard,
                         )
                     )
                     if meta.status == QuantumStatus.SAFE:

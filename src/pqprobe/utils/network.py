@@ -52,6 +52,55 @@ def parse_target(raw: str, default_port: int) -> TargetEndpoint:
     return TargetEndpoint(host=host, port=port, raw=raw.strip())
 
 
+def expand_target(raw: str, default_port: int, max_hosts: int = 1024) -> list[TargetEndpoint]:
+    """Parse a target or expand an IPv4/IPv6 CIDR subnet (optionally with :port) into endpoints."""
+    text = raw.strip()
+    if not text:
+        raise ValueError("empty target")
+
+    if "://" not in text and "/" in text:
+        net_part = text
+        port = default_port
+        if text.startswith("["):
+            end_bracket = text.find("]")
+            if end_bracket != -1:
+                net_part = text[1:end_bracket]
+                rest = text[end_bracket + 1 :]
+                if rest.startswith(":"):
+                    port = _parse_port(rest[1:], raw)
+                elif rest:
+                    raise ValueError(f"invalid CIDR target: {raw}")
+        else:
+            # Handle IPv4 CIDR with optional :port, e.g. 10.0.0.0/24:2222
+            slash_idx = text.rfind("/")
+            after_slash = text[slash_idx + 1 :]
+            if ":" in after_slash:
+                prefix_s, port_s = after_slash.split(":", 1)
+                net_part = f"{text[:slash_idx]}/{prefix_s}"
+                port = _parse_port(port_s, raw)
+
+        try:
+            net = ipaddress.ip_network(net_part, strict=False)
+        except ValueError:
+            net = None
+
+        if net is not None:
+            if net.num_addresses == 1:
+                addrs = [net.network_address]
+            elif net.prefixlen == net.max_prefixlen - 1:
+                addrs = list(net)
+            else:
+                host_count = max(0, net.num_addresses - 2)
+                if host_count > max_hosts:
+                    raise ValueError(
+                        f"CIDR range '{raw}' expands to {host_count} hosts (max {max_hosts})"
+                    )
+                addrs = list(net.hosts())
+            return [TargetEndpoint(host=str(ip), port=port, raw=raw.strip()) for ip in addrs]
+
+    return [parse_target(raw, default_port=default_port)]
+
+
 def _parse_port(port_str: str, raw: str) -> int:
     try:
         port = int(port_str)

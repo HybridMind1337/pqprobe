@@ -9,9 +9,11 @@ from pqprobe import __version__
 from pqprobe.controllers.diff_controller import DiffController
 from pqprobe.controllers.scan_controller import ScanController
 from pqprobe.models.enums import Severity
+from pqprobe.services.cbom_merge import merge_cbom_files
 from pqprobe.services.discover import DiscoveryResult, discover_linux_targets
 from pqprobe.services.remediate import generate_remediation_script
 from pqprobe.utils.fs import read_text_bounded
+from pqprobe.utils.starttls import STARTTLS_DEFAULT_PORTS
 from pqprobe.views.base import SUPPORTED_FORMATS, render_diff, render_report, render_report_bytes
 from pqprobe.views.progress import TerminalProgress
 
@@ -59,8 +61,14 @@ def _add_output_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_network_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("targets", nargs="*", help="host or host:port targets")
-    parser.add_argument("-i", "--file", type=Path, default=None, help="read newline-separated targets from file")
+    parser.add_argument("targets", nargs="*", help="host, host:port, or CIDR subnet targets")
+    parser.add_argument(
+        "-i",
+        "--file",
+        type=Path,
+        default=None,
+        help="read newline-separated targets from file (use '-' for stdin)",
+    )
     parser.add_argument("-t", "--timeout", type=float, default=5.0, help="per-target timeout in seconds (default: 5.0)")
     parser.add_argument("-w", "--workers", type=int, default=8, help="concurrent probe threads (default: 8, max: 32)")
 
@@ -81,6 +89,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="enumerate all standardized and draft PQC groups via individual HRR probes",
     )
+    tls_p.add_argument(
+        "--starttls",
+        choices=tuple(STARTTLS_DEFAULT_PORTS.keys()),
+        default=None,
+        help="negotiate explicit STARTTLS before probing (smtp, imap, pop3, postgres)",
+    )
     _add_output_args(tls_p)
 
     ssh_p = sub.add_parser("ssh", help="probe live SSH-2.0 servers for mlkem768/sntrup761 KEX and ciphers")
@@ -99,6 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     audit_p.add_argument("--tls", nargs="+", default=[], metavar="TARGET", help="TLS host[:port] targets")
     audit_p.add_argument("--ssh", nargs="+", default=[], metavar="TARGET", help="SSH host[:port] targets")
     audit_p.add_argument("--all-groups", action="store_true", help="enumerate all TLS PQC groups per target")
+    audit_p.add_argument(
+        "--starttls",
+        choices=tuple(STARTTLS_DEFAULT_PORTS.keys()),
+        default=None,
+        help="negotiate explicit STARTTLS for --tls targets (smtp, imap, pop3, postgres)",
+    )
     audit_p.add_argument("-t", "--timeout", type=float, default=5.0, help="per-target timeout (default: 5.0)")
     audit_p.add_argument("-w", "--workers", type=int, default=8, help="concurrent probe threads (default: 8)")
     _add_output_args(audit_p)
@@ -118,15 +138,22 @@ def build_parser() -> argparse.ArgumentParser:
     diff_p.add_argument("--fail-on-regression", action="store_true", help="exit 2 if new findings were introduced")
     diff_p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
 
+    merge_p = sub.add_parser("merge", help="merge multiple CycloneDX 1.6 CBOM JSON files into one deduplicated CBOM")
+    merge_p.add_argument("files", nargs="+", type=Path, help="CycloneDX CBOM JSON files to merge")
+    merge_p.add_argument("-o", "--output", type=Path, default=None, help="write merged CBOM to FILE (default: stdout)")
+
     return parser
 
 
 def _collect_targets(cli_targets: list[str], target_file: Path | None) -> list[str]:
     items = list(cli_targets)
     if target_file is not None:
-        text = read_text_bounded(target_file)
-        if text is None:
-            raise FileNotFoundError(f"unable to read target list: {target_file}")
+        if str(target_file) == "-":
+            text: str | None = sys.stdin.read()
+        else:
+            text = read_text_bounded(target_file)
+            if text is None:
+                raise FileNotFoundError(f"unable to read target list: {target_file}")
         for line in text.splitlines():
             s = line.strip()
             if s and not s.startswith("#"):
@@ -189,6 +216,19 @@ def main(argv: list[str] | None = None) -> int:
             print(render_diff(summary, fmt=args.format, no_color=args.no_color))
             return 2 if (args.fail_on_regression and summary.introduced) else 0
 
+        if args.command == "merge":
+            merged = merge_cbom_files(args.files, tool_version=__version__)
+            rendered = json.dumps(merged, indent=2)
+            if args.output is not None:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(rendered + "\n", encoding="utf-8")
+                print(
+                    f"Merged {len(args.files)} CBOM(s) -> {len(merged['components'])} components written to {args.output}"
+                )
+            else:
+                print(rendered)
+            return 0
+
         if args.command == "discover" and not args.scan:
             disc = discover_linux_targets(root=args.root)
             out_text = _render_discovery(disc, fmt="json" if args.format == "json" else "terminal")
@@ -207,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                     parser.error(f"'{args.command}' requires at least one target or --file")
                 controller = ScanController(timeout=args.timeout, workers=args.workers, on_progress=progress.update)
                 report = (
-                    controller.scan_tls(targets, all_groups=args.all_groups)
+                    controller.scan_tls(targets, all_groups=args.all_groups, starttls=args.starttls)
                     if args.command == "tls"
                     else controller.scan_ssh(targets)
                 )
@@ -225,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
                     root=args.root,
                     extra_cert_dirs=args.cert_dir,
                     all_groups=args.all_groups,
+                    starttls=args.starttls,
                 )
             elif args.command == "discover":
                 disc = discover_linux_targets(root=args.root)

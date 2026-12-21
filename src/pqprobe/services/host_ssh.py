@@ -11,7 +11,7 @@ from pqprobe.utils.fs import (
     read_text_bounded,
     resolve_under_root,
 )
-from pqprobe.utils.registry import classify_cipher, classify_public_key, classify_ssh_kex
+from pqprobe.utils.registry import classify_cipher, classify_public_key, classify_ssh_kex, classify_ssh_mac
 from pqprobe.utils.ssh_keys import parse_openssh_pubkey
 
 
@@ -75,6 +75,7 @@ def audit_host_ssh(root: Path) -> tuple[list[CryptoAsset], list[Finding], dict[s
                     primitive=meta.primitive,
                     nist_level=meta.nist_level,
                     oid=meta.oid,
+                    standard=meta.standard,
                 )
             )
             if meta.status == QuantumStatus.SAFE:
@@ -158,6 +159,42 @@ def audit_host_ssh(root: Path) -> tuple[list[CryptoAsset], list[Finding], dict[s
                     remediation=Remediation(
                         summary="Restrict Ciphers to 256-bit AEAD suites.",
                         snippet="Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com",
+                    ),
+                )
+            )
+
+    if "macs" in directives:
+        val, loc = directives["macs"]
+        macs = [m.strip().lstrip("+-^") for m in val.split(",") if m.strip()]
+        broken_macs: list[str] = []
+        for mac in macs:
+            mmeta = classify_ssh_mac(mac)
+            assets.append(
+                CryptoAsset(
+                    name=mac,
+                    kind=AssetKind.MAC,
+                    location=loc,
+                    status=mmeta.status,
+                    family=mmeta.family,
+                    primitive=mmeta.primitive,
+                    nist_level=mmeta.nist_level,
+                )
+            )
+            if mmeta.status == QuantumStatus.BROKEN:
+                broken_macs.append(mac)
+        if broken_macs:
+            findings.append(
+                Finding(
+                    rule_id="HOST-SSH-WEAK-MAC",
+                    title="Weak SSH MAC algorithms enabled in sshd_config",
+                    severity=Severity.MEDIUM,
+                    status=QuantumStatus.BROKEN,
+                    location=loc,
+                    algorithm=", ".join(broken_macs[:3]),
+                    description=f"Legacy MACs enabled in {loc}: {', '.join(broken_macs)}.",
+                    remediation=Remediation(
+                        summary="Restrict MACs to SHA-256/SHA-512 Encrypt-then-MAC algorithms.",
+                        snippet="MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com",
                     ),
                 )
             )

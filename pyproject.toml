@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pqprobe"
-version = "0.2.0"
+version = "0.3.0"
 description = "Post-quantum cryptographic readiness scanner and CycloneDX CBOM generator for Linux, TLS, and SSH."
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -9,7 +9,7 @@ from pqprobe.models.report import TargetResult
 from pqprobe.services.scoring import finalize_target_result
 from pqprobe.utils.binary import BufferReader, DecodeError
 from pqprobe.utils.network import TargetEndpoint, open_tcp, recv_exact, recv_line
-from pqprobe.utils.registry import classify_cipher, classify_public_key, classify_ssh_kex
+from pqprobe.utils.registry import classify_cipher, classify_public_key, classify_ssh_kex, classify_ssh_mac
 
 _CLIENT_BANNER = b"SSH-2.0-pqprobe_0.1\r\n"
 _MSG_KEXINIT = 20
@@ -120,6 +120,16 @@ def evaluate_ssh_kexinit(result: TargetResult, kexinit: SSHKexInit) -> TargetRes
             broken_kex.append(alg)
 
     preferred_kex = kexinit.kex_algorithms[0] if kexinit.kex_algorithms else ""
+    result.assets.append(
+        CryptoAsset(
+            name="SSH 2.0",
+            kind=AssetKind.PROTOCOL,
+            location=result.target,
+            status=QuantumStatus.SAFE if pqc_kex else QuantumStatus.VULNERABLE_HNDL,
+            family="SSH",
+            primitive="protocol",
+        )
+    )
     result.metadata = {
         "banner": kexinit.banner,
         "preferred_kex": preferred_kex,
@@ -280,6 +290,41 @@ def evaluate_ssh_kexinit(result: TargetResult, kexinit: SSHKexInit) -> TargetRes
                 remediation=Remediation(
                     summary="Enable aes256-gcm@openssh.com and chacha20-poly1305@openssh.com.",
                     snippet="Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com",
+                ),
+            )
+        )
+
+    # MAC algorithms
+    weak_macs: list[str] = []
+    for mac in sorted(set(kexinit.macs_c2s)):
+        mmeta = classify_ssh_mac(mac)
+        result.assets.append(
+            CryptoAsset(
+                name=mac,
+                kind=AssetKind.MAC,
+                location=result.target,
+                status=mmeta.status,
+                family=mmeta.family,
+                primitive=mmeta.primitive,
+                nist_level=mmeta.nist_level,
+            )
+        )
+        if mmeta.status == QuantumStatus.BROKEN:
+            weak_macs.append(mac)
+
+    if weak_macs:
+        result.findings.append(
+            Finding(
+                rule_id="SSH-WEAK-MAC",
+                title="Weak SSH MAC algorithms advertised",
+                severity=Severity.MEDIUM,
+                status=QuantumStatus.BROKEN,
+                location=result.target,
+                algorithm=", ".join(weak_macs[:3]),
+                description=f"Server advertises legacy SSH MAC algorithms: {', '.join(weak_macs)}.",
+                remediation=Remediation(
+                    summary="Restrict MACs to SHA-256/SHA-512 Encrypt-then-MAC algorithms.",
+                    snippet="MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com",
                 ),
             )
         )

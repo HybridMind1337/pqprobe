@@ -90,6 +90,8 @@ def evaluate_certificate(
             "subject": cert.subject,
             "issuer": cert.issuer,
             "signature_algorithm": cert.signature_algorithm,
+            "signature_oid": cert.signature_oid,
+            "curve": cert.curve,
             "not_before": cert.not_before,
             "not_after": cert.not_after,
             "expired": cert.is_expired,

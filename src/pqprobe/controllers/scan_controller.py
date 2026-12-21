@@ -10,7 +10,8 @@ from pqprobe.models.report import ScanReport, TargetResult
 from pqprobe.services.host_audit import audit_linux_host
 from pqprobe.services.ssh_probe import probe_ssh
 from pqprobe.services.tls_probe import probe_tls
-from pqprobe.utils.network import TargetEndpoint, parse_target
+from pqprobe.utils.network import TargetEndpoint, expand_target
+from pqprobe.utils.starttls import STARTTLS_DEFAULT_PORTS
 
 _MAX_WORKERS_CAP = 32
 
@@ -31,12 +32,18 @@ class ScanController:
         self.workers = max(1, min(workers, _MAX_WORKERS_CAP))
         self.on_progress = on_progress
 
-    def scan_tls(self, targets: list[str], all_groups: bool = False) -> ScanReport:
+    def scan_tls(
+        self,
+        targets: list[str],
+        all_groups: bool = False,
+        starttls: str | None = None,
+    ) -> ScanReport:
+        default_port = STARTTLS_DEFAULT_PORTS.get(starttls.lower(), 443) if starttls else 443
         return self._run_network_scan(
             targets=targets,
-            default_port=443,
+            default_port=default_port,
             target_type=TargetType.TLS,
-            probe_fn=lambda ep, to: probe_tls(ep, timeout=to, all_groups=all_groups),
+            probe_fn=lambda ep, to: probe_tls(ep, timeout=to, all_groups=all_groups, starttls=starttls),
         )
 
     def scan_ssh(self, targets: list[str]) -> ScanReport:
@@ -67,12 +74,13 @@ class ScanController:
         root: Path = Path("/"),
         extra_cert_dirs: list[Path] | None = None,
         all_groups: bool = False,
+        starttls: str | None = None,
     ) -> ScanReport:
         combined: list[TargetResult] = []
         if include_host:
             combined.extend(self.scan_host(root=root, extra_cert_dirs=extra_cert_dirs).results)
         if tls_targets:
-            combined.extend(self.scan_tls(tls_targets, all_groups=all_groups).results)
+            combined.extend(self.scan_tls(tls_targets, all_groups=all_groups, starttls=starttls).results)
         if ssh_targets:
             combined.extend(self.scan_ssh(ssh_targets).results)
         return ScanReport(tool_version=__version__, results=combined)
@@ -93,7 +101,7 @@ class ScanController:
             if not cleaned or cleaned.startswith("#"):
                 continue
             try:
-                ep = parse_target(cleaned, default_port=default_port)
+                expanded = expand_target(cleaned, default_port=default_port)
             except ValueError as exc:
                 results.append(
                     TargetResult(
@@ -105,9 +113,10 @@ class ScanController:
                     )
                 )
                 continue
-            if ep.label not in seen:
-                seen.add(ep.label)
-                endpoints.append(ep)
+            for ep in expanded:
+                if ep.label not in seen:
+                    seen.add(ep.label)
+                    endpoints.append(ep)
 
         if endpoints:
             total = len(endpoints)

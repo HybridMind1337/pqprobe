@@ -36,6 +36,7 @@ class QuantumStatus(str, Enum):
 class AssetKind(str, Enum):
     KEY_EXCHANGE = "key-exchange"
     CIPHER = "cipher"
+    MAC = "mac"
     SIGNATURE = "signature"
     PUBLIC_KEY = "public-key"
     CERTIFICATE = "certificate"
