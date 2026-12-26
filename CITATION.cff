@@ -10,6 +10,7 @@ authors:
     family-names: Todorov
     orcid: "https://orcid.org/0009-0009-4404-501X"
 version: "0.3.0"
+date-released: "2026-12-26"
 repository-code: "https://github.com/HybridMind1337/pqprobe"
 url: "https://github.com/HybridMind1337/pqprobe"
 license: MIT

@@ -269,6 +269,7 @@ Machine-readable citation metadata is provided in [CITATION.cff](CITATION.cff) (
   author       = {Todorov, Enriko},
   title        = {{pqprobe: Post-Quantum Cryptographic Readiness Scanner and CycloneDX 1.6 CBOM Generator}},
   version      = {0.3.0},
+  year         = {2026},
   url          = {https://github.com/HybridMind1337/pqprobe},
   license      = {MIT}
 }
