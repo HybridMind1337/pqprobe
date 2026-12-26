@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Recorded verified Zenodo DOIs (`10.5281/zenodo.25666737` Concept DOI and `10.5281/zenodo.25666738` `v0.3.0` Version DOI) and added Zenodo DOI and Latest Release badges to `README.md` and `CITATION.cff`.
+
 ## [0.3.0] — 2026-12-26
 
 ### Added

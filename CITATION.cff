@@ -11,6 +11,14 @@ authors:
     orcid: "https://orcid.org/0009-0009-4404-501X"
 version: "0.3.0"
 date-released: "2026-12-26"
+doi: "10.5281/zenodo.25666738"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25666737"
+    description: "Zenodo Concept DOI representing all versions of pqprobe."
+  - type: doi
+    value: "10.5281/zenodo.25666738"
+    description: "Zenodo Version DOI for pqprobe v0.3.0."
 repository-code: "https://github.com/HybridMind1337/pqprobe"
 url: "https://github.com/HybridMind1337/pqprobe"
 license: MIT

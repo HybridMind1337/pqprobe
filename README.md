@@ -1,6 +1,8 @@
 # pqprobe
 
 [![CI](https://github.com/HybridMind1337/pqprobe/actions/workflows/ci.yml/badge.svg)](https://github.com/HybridMind1337/pqprobe/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/HybridMind1337/pqprobe)](https://github.com/HybridMind1337/pqprobe/releases)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25666737.svg)](https://doi.org/10.5281/zenodo.25666737)
 [![GitHub Repository](https://img.shields.io/badge/GitHub-HybridMind1337%2Fpqprobe-181717?logo=github)](https://github.com/HybridMind1337/pqprobe)
 [![GitLab Mirror](https://img.shields.io/badge/GitLab-HybridMind%2Fpqprobe-FC6D26?logo=gitlab&logoColor=white)](https://gitlab.com/HybridMind/pqprobe)
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -18,7 +20,7 @@ Built exclusively on the Python 3.10+ standard library with zero third-party run
 
 - **Primary repository (source of truth):** <https://github.com/HybridMind1337/pqprobe>
 - **Secondary repository (GitLab mirror):** <https://gitlab.com/HybridMind/pqprobe> (one-way automated mirror via GitHub Actions; see [docs/GITLAB_SYNC.md](docs/GITLAB_SYNC.md))
-- **Academic archival:** Connected to Zenodo via GitHub Releases (a valid Zenodo Concept DOI badge will be added once the first release DOI is minted).
+- **Academic archive (Zenodo):** Concept DOI [10.5281/zenodo.25666737](https://doi.org/10.5281/zenodo.25666737) (all versions); `v0.3.0` Version DOI [10.5281/zenodo.25666738](https://doi.org/10.5281/zenodo.25666738).
 
 ## Research Motivation
 
@@ -270,12 +272,15 @@ Machine-readable citation metadata is provided in [CITATION.cff](CITATION.cff) (
   title        = {{pqprobe: Post-Quantum Cryptographic Readiness Scanner and CycloneDX 1.6 CBOM Generator}},
   version      = {0.3.0},
   year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25666738},
   url          = {https://github.com/HybridMind1337/pqprobe},
   license      = {MIT}
 }
 ```
 
-> **Note on Zenodo DOIs:** Once a formal GitHub release is archived on Zenodo, include the minted `doi` and `year` fields in your citation. Cite the **version-specific DOI** in academic papers and experimental artefacts to guarantee exact software reproducibility, and use the **concept DOI** when referring to the `pqprobe` software project as a whole across all releases.
+- **Version-specific DOI (`v0.3.0`):** `10.5281/zenodo.25666738` (<https://doi.org/10.5281/zenodo.25666738>) — recommended for academic papers, benchmarks, and reproducible experimental artefacts.
+- **Concept DOI (all versions):** `10.5281/zenodo.25666737` (<https://doi.org/10.5281/zenodo.25666737>) — resolves permanently to the latest archived release; recommended for project webpages, CVs, and general references.
 
 ## Author and Contributors
 
