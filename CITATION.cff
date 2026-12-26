@@ -1,0 +1,52 @@
+cff-version: 1.2.0
+title: "pqprobe: Post-Quantum Cryptographic Readiness Scanner and CycloneDX 1.6 CBOM Generator"
+message: >-
+  If you use pqprobe in academic research, cryptographic inventories, or
+  security assessments, please cite this software using the metadata from this
+  file.
+type: software
+authors:
+  - given-names: Enriko
+    family-names: Todorov
+    orcid: "https://orcid.org/0009-0009-4404-501X"
+version: "0.3.0"
+repository-code: "https://github.com/HybridMind1337/pqprobe"
+url: "https://github.com/HybridMind1337/pqprobe"
+license: MIT
+abstract: >-
+  pqprobe is a zero-dependency Python command-line tool for assessing
+  post-quantum cryptographic (PQC) readiness across TLS 1.3 network endpoints,
+  SSH-2.0 services, and Linux hosts. It constructs raw TLS 1.3 ClientHello
+  messages and RFC 4253 SSH_MSG_KEXINIT handshakes directly over TCP—decoupling
+  remote measurements from the local system's OpenSSL build—to detect hybrid
+  and pure ML-KEM key exchange (FIPS 203), explicit STARTTLS upgrades, PQC
+  middlebox intolerance, and classical Harvest-Now-Decrypt-Later (HNDL)
+  exposure. Alongside live probing, pqprobe audits on-disk Linux service
+  configurations (OpenSSH, Nginx, Apache, HAProxy, Postfix, Dovecot, OpenSSL,
+  system crypto-policies, WireGuard, OpenVPN, IPsec, and X.509 certificates),
+  supports offline mounted filesystems, generates and merges CycloneDX 1.6
+  Cryptographic Bills of Materials (CBOM), maps findings to NIST IR 8547, NSA
+  CNSA 2.0, and EU NIS2/DORA frameworks, tracks migration drift between
+  baselines, and exports deterministic JSON, SARIF 2.1.0, Markdown, and vector
+  PDF reports.
+keywords:
+  - Post-Quantum Cryptography
+  - Quantum-Safe Cryptography
+  - Cryptographic Agility
+  - Post-Quantum Migration
+  - Cryptographic Inventory
+  - Cryptographic Bill of Materials
+  - CBOM
+  - CycloneDX
+  - Cybersecurity
+  - Applied Cryptography
+  - Infrastructure Security
+  - Network Security
+  - TLS 1.3
+  - SSH
+  - ML-KEM
+  - Hybrid Key Exchange
+  - Linux Security
+  - Security Automation
+  - Research Software Engineering
+  - Open-Source Software

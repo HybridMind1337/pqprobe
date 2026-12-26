@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a new protocol probe, host auditor, output format, or research capability
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Motivation and problem statement
+      description: Describe the PQC auditing, CBOM, compliance, or research need this feature addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired CLI flags, audit behaviour, or output format changes.
+    validations:
+      required: true
+  - type: textarea
+    id: standards
+    attributes:
+      label: Relevant standards or specifications
+      description: List any relevant RFCs, NIST FIPS/IR documents, IANA registries, or CycloneDX/SARIF schema references.
+      placeholder: "e.g. NIST FIPS 203, RFC 9370, CycloneDX 1.6"
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Design compatibility
+      options:
+        - label: Can be implemented using the Python 3.10+ standard library (zero third-party runtime dependencies)
+        - label: Does not require reading or storing private key material

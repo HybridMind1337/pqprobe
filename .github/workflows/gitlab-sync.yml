@@ -1,0 +1,189 @@
+name: Sync to GitLab
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitlab-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: One-Way Mirror to GitLab
+    runs-on: ubuntu-latest
+    env:
+      GITLAB_REPO_URL: ${{ vars.GITLAB_REPO_URL }}
+      GITLAB_SSH_KEY: ${{ secrets.GITLAB_SSH_KEY }}
+      GITLAB_PUSH_TOKEN: ${{ secrets.GITLAB_PUSH_TOKEN }}
+      GITLAB_SYNC_RELEASES: ${{ vars.GITLAB_SYNC_RELEASES }}
+    steps:
+      - name: Check GitLab mirror configuration
+        id: check
+        shell: bash
+        run: |
+          if [ -z "${GITLAB_REPO_URL}" ]; then
+            echo "::notice::GitLab mirror is not configured (vars.GITLAB_REPO_URL is unset). Skipping sync."
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          case "${GITLAB_REPO_URL}" in
+            git@*|ssh://*)
+              if [ -z "${GITLAB_SSH_KEY}" ]; then
+                echo "::notice::SSH GITLAB_REPO_URL configured without secrets.GITLAB_SSH_KEY. Skipping sync."
+                echo "configured=false" >> "${GITHUB_OUTPUT}"
+                exit 0
+              fi
+              echo "auth_mode=ssh" >> "${GITHUB_OUTPUT}"
+              ;;
+            https://*)
+              if [ -z "${GITLAB_PUSH_TOKEN}" ]; then
+                echo "::notice::HTTPS GITLAB_REPO_URL configured without secrets.GITLAB_PUSH_TOKEN. Skipping sync."
+                echo "configured=false" >> "${GITHUB_OUTPUT}"
+                exit 0
+              fi
+              echo "auth_mode=https" >> "${GITHUB_OUTPUT}"
+              ;;
+            *)
+              echo "::error::GITLAB_REPO_URL must start with git@, ssh://, or https://"
+              exit 1
+              ;;
+          esac
+          echo "configured=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout full Git history
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push branches and tags to GitLab (non-destructive)
+        if: steps.check.outputs.configured == 'true'
+        shell: bash
+        env:
+          AUTH_MODE: ${{ steps.check.outputs.auth_mode }}
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+
+          export GIT_TERMINAL_PROMPT=0
+
+          if [ "${AUTH_MODE}" = "ssh" ]; then
+            KEY_FILE="${TMP_DIR}/deploy_key"
+            KNOWN_HOSTS="${TMP_DIR}/known_hosts"
+            printf '%s\n' "${GITLAB_SSH_KEY}" > "${KEY_FILE}"
+            chmod 600 "${KEY_FILE}"
+
+            # Pin GitLab.com official Ed25519 host key; fall back to ssh-keyscan for self-hosted GitLab
+            if [[ "${GITLAB_REPO_URL}" == *"gitlab.com"* ]]; then
+              echo "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf" > "${KNOWN_HOSTS}"
+            else
+              HOST="$(printf '%s' "${GITLAB_REPO_URL}" | sed -E 's#^(ssh://)?([^@]+@)?([^:/]+).*#\3#')"
+              ssh-keyscan -t ed25519 "${HOST}" > "${KNOWN_HOSTS}"
+            fi
+            chmod 600 "${KNOWN_HOSTS}"
+            export GIT_SSH_COMMAND="ssh -i ${KEY_FILE} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS}"
+          else
+            ASKPASS="${TMP_DIR}/askpass.sh"
+            cat <<'EOF' > "${ASKPASS}"
+          #!/bin/sh
+          case "$1" in
+            Username*) echo "oauth2" ;;
+            Password*) printf '%s\n' "${GITLAB_PUSH_TOKEN}" ;;
+          esac
+          EOF
+            chmod 700 "${ASKPASS}"
+            export GIT_ASKPASS="${ASKPASS}"
+          fi
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+            for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -v '^origin/HEAD$'); do
+              branch="${ref#origin/}"
+              git push "${GITLAB_REPO_URL}" "refs/remotes/origin/${branch}:refs/heads/${branch}"
+            done
+            git push "${GITLAB_REPO_URL}" --tags
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            git push "${GITLAB_REPO_URL}" "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          elif [ "${GITHUB_REF_TYPE}" = "branch" ]; then
+            git push "${GITLAB_REPO_URL}" "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          else
+            git push "${GITLAB_REPO_URL}" --tags
+          fi
+
+      - name: Synchronise release description to GitLab Releases API (optional)
+        if: >-
+          steps.check.outputs.configured == 'true' &&
+          github.event_name == 'release' &&
+          vars.GITLAB_SYNC_RELEASES == 'true' &&
+          env.GITLAB_PUSH_TOKEN != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          raw_url = os.environ["GITLAB_REPO_URL"].strip().rstrip("/")
+          if raw_url.endswith(".git"):
+              raw_url = raw_url[:-4]
+
+          ssh_match = re.match(r"^(?:ssh://)?git@([^:/]+)[:/](.+)$", raw_url)
+          if ssh_match:
+              host, path = ssh_match.group(1), ssh_match.group(2)
+              api_base = f"https://{host}/api/v4"
+          else:
+              parsed = urllib.parse.urlparse(raw_url)
+              api_base = f"{parsed.scheme}://{parsed.netloc}/api/v4"
+              path = parsed.path.lstrip("/")
+
+          project_path = urllib.parse.quote(path.lstrip("/"), safe="")
+          tag = os.environ["RELEASE_TAG"]
+          token = os.environ["GITLAB_PUSH_TOKEN"]
+
+          payload = json.dumps(
+              {
+                  "tag_name": tag,
+                  "name": os.environ.get("RELEASE_NAME") or tag,
+                  "description": os.environ.get("RELEASE_BODY") or "",
+              }
+          ).encode("utf-8")
+          headers = {
+              "PRIVATE-TOKEN": token,
+              "Content-Type": "application/json",
+          }
+
+          create_url = f"{api_base}/projects/{project_path}/releases"
+          req = urllib.request.Request(create_url, data=payload, headers=headers, method="POST")
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  print(f"Created GitLab release for {tag} (HTTP {resp.status})")
+          except urllib.error.HTTPError as exc:
+              if exc.code == 409:
+                  update_url = f"{create_url}/{urllib.parse.quote(tag, safe='')}"
+                  upd = urllib.request.Request(update_url, data=payload, headers=headers, method="PUT")
+                  with urllib.request.urlopen(upd, timeout=20) as resp:
+                      print(f"Updated GitLab release for {tag} (HTTP {resp.status})")
+              else:
+                  print(f"GitLab release sync failed (HTTP {exc.code})", file=sys.stderr)
+                  raise
+          PY

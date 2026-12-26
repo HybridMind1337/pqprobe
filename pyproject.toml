@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pqprobe"
 version = "0.3.0"
-description = "Post-quantum cryptographic readiness scanner and CycloneDX CBOM generator for Linux, TLS, and SSH."
+description = "Post-quantum cryptographic readiness scanner, CycloneDX 1.6 CBOM generator, and PDF report tool for Linux, TLS 1.3, and SSH."
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Enriko Todorov" }]
@@ -13,11 +13,13 @@ requires-python = ">=3.10"
 keywords = [
     "post-quantum",
     "pqc",
+    "quantum-safe",
     "cryptography",
+    "cryptographic-agility",
     "cbom",
     "cyclonedx",
+    "cybersecurity",
     "linux",
-    "security",
     "tls",
     "ssh",
     "ml-kem",
@@ -25,8 +27,9 @@ keywords = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
-    "Intended Audience :: System Administrators",
     "Intended Audience :: Information Technology",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: System Administrators",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
     "Operating System :: OS Independent",
@@ -42,8 +45,10 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/HybridMind1337/pqprobe"
+Documentation = "https://github.com/HybridMind1337/pqprobe#readme"
 Repository = "https://github.com/HybridMind1337/pqprobe"
 Issues = "https://github.com/HybridMind1337/pqprobe/issues"
+Changelog = "https://github.com/HybridMind1337/pqprobe/blob/main/CHANGELOG.md"
 
 [project.scripts]
 pqprobe = "pqprobe.cli:main"

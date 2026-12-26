@@ -1,0 +1,45 @@
+{
+  "upload_type": "software",
+  "title": "pqprobe: Post-Quantum Cryptographic Readiness Scanner and CycloneDX 1.6 CBOM Generator",
+  "creators": [
+    {
+      "name": "Todorov, Enriko",
+      "orcid": "0009-0009-4404-501X"
+    }
+  ],
+  "description": "pqprobe is a zero-dependency Python 3.10+ command-line tool for assessing post-quantum cryptographic (PQC) readiness across live TLS 1.3 endpoints, SSH-2.0 services, and Linux hosts. By constructing raw TLS 1.3 ClientHello messages and parsing RFC 4253 SSH_MSG_KEXINIT packets directly over TCP, pqprobe measures hybrid and pure ML-KEM (NIST FIPS 203) support, HelloRetryRequest group negotiation, explicit STARTTLS upgrades (SMTP, IMAP, POP3, PostgreSQL), PQC middlebox intolerance, and X.509 certificate keys independently of the host's local OpenSSL build. It also audits on-disk Linux service configurations (OpenSSH, Nginx, Apache, HAProxy, Postfix, Dovecot, OpenSSL, system crypto-policies, WireGuard, OpenVPN, and IPsec), supports offline root filesystem inspection, auto-discovers listening services via /proc/net/tcp, produces and merges CycloneDX 1.6 Cryptographic Bills of Materials (CBOM), maps findings to NIST IR 8547, NSA CNSA 2.0, and EU NIS2/DORA technical criteria, tracks migration drift between JSON baselines, and exports terminal, JSON, CycloneDX 1.6 CBOM, SARIF 2.1.0, Markdown, and pure-Python vector PDF reports.",
+  "license": "mit",
+  "access_right": "open",
+  "language": "eng",
+  "version": "0.3.0",
+  "keywords": [
+    "Post-Quantum Cryptography",
+    "Quantum-Safe Cryptography",
+    "Cryptographic Agility",
+    "Post-Quantum Migration",
+    "Cryptographic Inventory",
+    "Cryptographic Bill of Materials",
+    "CBOM",
+    "CycloneDX",
+    "Cybersecurity",
+    "Applied Cryptography",
+    "Infrastructure Security",
+    "Network Security",
+    "TLS 1.3",
+    "SSH",
+    "ML-KEM",
+    "Hybrid Key Exchange",
+    "Linux Security",
+    "Security Automation",
+    "Research Software Engineering",
+    "Open-Source Software"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/HybridMind1337/pqprobe",
+      "relation": "isSupplementTo",
+      "scheme": "url",
+      "resource_type": "software"
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+stages:
+  - quality
+  - test
+  - validate
+  - build
+
+variables:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_CACHE_DIR: "1"
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+code_quality:
+  stage: quality
+  image: python:3.12-slim
+  script:
+    - python -m compileall -q src tests scripts
+    - |
+      python - <<'PY'
+      import pathlib, sys
+      bad = []
+      for base in ("src", "tests", "scripts"):
+          for p in pathlib.Path(base).rglob("*.py"):
+              text = p.read_text(encoding="utf-8")
+              if "\t" in text:
+                  bad.append(f"{p}: contains tab indentation")
+      if bad:
+          print("\n".join(bad), file=sys.stderr)
+          sys.exit(1)
+      print("Python formatting and syntax checks passed.")
+      PY
+
+unit_tests:
+  stage: test
+  image: python:${PYTHON_VERSION}-slim
+  parallel:
+    matrix:
+      - PYTHON_VERSION: ["3.10", "3.11", "3.12", "3.13"]
+  script:
+    - pip install -e .
+    - python -m unittest discover -s tests -v
+    - pqprobe --version
+
+metadata_validation:
+  stage: validate
+  image: python:3.12-slim
+  script:
+    - pip install pyyaml cffconvert
+    - cffconvert --validate
+    - python scripts/validate_metadata.py
+
+package_build:
+  stage: build
+  image: python:3.12-slim
+  script:
+    - pip install build
+    - python -m build
+    - python -m venv /tmp/pqprobe-wheel-test
+    - /tmp/pqprobe-wheel-test/bin/pip install --no-index --no-deps dist/*.whl
+    - /tmp/pqprobe-wheel-test/bin/pqprobe --version

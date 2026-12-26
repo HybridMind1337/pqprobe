@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/HybridMind1337/pqprobe/security/advisories/new
+    about: Report security vulnerabilities privately via GitHub Security Advisories.
+  - name: Support and Documentation
+    url: https://github.com/HybridMind1337/pqprobe/blob/main/SUPPORT.md
+    about: Consult documentation, troubleshooting resources, and citation guidance.
